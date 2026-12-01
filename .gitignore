@@ -1,0 +1,4 @@
+CamBar.app/
+.DS_Store
+.build/
+*.xcuserstate
