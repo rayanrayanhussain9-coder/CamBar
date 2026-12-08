@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var alwaysOnTopMenuItem: NSMenuItem?
     private var hideControlsMenuItem: NSMenuItem?
     private var keepInDockMenuItem: NSMenuItem?
+    private var launchAtLoginMenuItem: NSMenuItem?
     private var qualityItems: [QualityMode: NSMenuItem] = [:]
     private var colorItems: [ColorFilter: NSMenuItem] = [:]
 
@@ -58,6 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 self.bigCanvas?.previewView.displayTexture(texture)
             }
         }
+        pipeline.onPermissionDenied = { [weak self] in
+            self?.showCameraPermissionAlert()
+        }
+
+        LaunchAtLogin.sync(enabled: AppSettings.shared.launchAtLogin)
 
         NotificationCenter.default.addObserver(
             self,
@@ -73,8 +79,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            showBigWindow()
+        if !flag && !popover.isShown {
+            togglePopover(nil)
         }
         return true
     }
@@ -134,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func popoverDidClose(_ notification: Notification) {
         removePopoverMonitors()
         cancelCountdown()
+        popoverCanvas.previewView.clearFrame()
         updateCameraRunningState()
     }
 
@@ -302,6 +309,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let dockItem = NSMenuItem(title: "Keep in Dock When Closed", action: #selector(toggleKeepInDock(_:)), keyEquivalent: "")
         self.keepInDockMenuItem = dockItem
         appMenu.addItem(dockItem)
+        let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
+        self.launchAtLoginMenuItem = loginItem
+        appMenu.addItem(loginItem)
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit CamBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
@@ -417,6 +427,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         menu.addItem(.separator())
         menu.addItem(withTitle: "Open Saved Cards", action: #selector(openPhotosFolder(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "System Video Effects…", action: #selector(openVideoEffects(_:)), keyEquivalent: "")
+        let loginCtx = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
+        loginCtx.state = s.launchAtLogin ? .on : .off
+        menu.addItem(loginCtx)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit CamBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         return menu
@@ -464,6 +477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         alwaysOnTopMenuItem?.state = s.alwaysOnTop ? .on : .off
         hideControlsMenuItem?.state = s.hideControls ? .on : .off
         keepInDockMenuItem?.state = s.keepInDock ? .on : .off
+        launchAtLoginMenuItem?.state = s.launchAtLogin ? .on : .off
         toggleWindowMenuItem?.title = (bigWindow?.isVisible == true) ? "Return to Menu Bar" : "Open Big Window"
     }
 
@@ -526,6 +540,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     @objc private func toggleKeepInDock(_ sender: Any?) {
         AppSettings.shared.keepInDock.toggle()
         syncActivationPolicy()
+    }
+
+    @objc private func toggleLaunchAtLogin(_ sender: Any?) {
+        AppSettings.shared.launchAtLogin.toggle()
+        let msg = AppSettings.shared.launchAtLogin ? "Launch at Login: On" : "Launch at Login: Off"
+        activeCanvases().forEach { $0.showToast(msg) }
+    }
+
+    private func showCameraPermissionAlert() {
+        let alert = NSAlert()
+        alert.messageText = "Camera Access Required"
+        alert.informativeText = "CamBar needs camera permission to show your live preview. Enable CamBar in System Settings → Privacy & Security → Camera."
+        alert.addButton(withTitle: "Open Camera Settings")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn,
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func openPhotosFolder(_ sender: Any?) {

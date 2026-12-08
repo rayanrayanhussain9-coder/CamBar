@@ -36,6 +36,7 @@ Standard macOS camera previews stretch fixed webcam frames across large windows,
 - **Face-Optimized Real Filters:** `Normal`, `Soft Glam` (Vision face-tracked skin glow with crisp eyes/hair), `Paris`, `Tokyo`, `Retro 90s`, and `B&W` — applied seamlessly across both Mirror and Capture modes.
 - **Instant Polaroid Moment Cards & Album:** Capturing plays macOS's camera shutter sound, flashes the frame, and saves a `2×` Retina Polaroid card PNG to `~/Pictures/CamBar` with an editable handwritten caption (`SnellRoundhand`) and automatic date stamp (`dd - MM - yyyy`).
 - **Adaptive macOS Liquid Glass:** Uses native `NSGlassEffectView` on macOS 26+ (with `NSVisualEffectView` fallback on macOS 14–15) and stays open when adjusting macOS's green Control Center Video Effects pill.
+- **Launch at Login:** Starts automatically in your menu bar whenever your Mac restarts (toggleable anytime from the menu-bar icon right-click menu).
 
 ---
 

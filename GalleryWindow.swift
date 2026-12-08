@@ -83,6 +83,7 @@ final class GalleryWindowController: NSObject, NSWindowDelegate {
     private let gridContainer = NSStackView()
     private let countLabel = NSTextField(labelWithString: "")
     private let emptyLabel = NSTextField(labelWithString: "No saved cards yet.\nSwitch to Capture Mode and snap a photo!")
+    private var currentCols = 3
 
     override init() {
         super.init()
@@ -207,7 +208,8 @@ final class GalleryWindowController: NSObject, NSWindowDelegate {
         emptyLabel.isHidden = !items.isEmpty
         countLabel.stringValue = items.count == 1 ? "1 card" : "\(items.count) cards"
 
-        let cols = 3
+        let cols = computedColumns()
+        currentCols = cols
         var idx = 0
         while idx < items.count {
             let row = NSStackView()
@@ -224,6 +226,18 @@ final class GalleryWindowController: NSObject, NSWindowDelegate {
                 idx += 1
             }
             gridContainer.addArrangedSubview(row)
+        }
+    }
+
+    private func computedColumns() -> Int {
+        let w = window.contentView?.bounds.width ?? 680
+        return max(2, Int((w - 32) / 216))
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        let cols = computedColumns()
+        if cols != currentCols {
+            reload()
         }
     }
 

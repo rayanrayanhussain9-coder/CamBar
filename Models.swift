@@ -89,6 +89,7 @@ final class AppSettings {
     private var _alwaysOnTop: Bool
     private var _hideControls: Bool
     private var _keepInDock: Bool
+    private var _launchAtLogin: Bool
 
     private init() {
         _popupMode = PopupMode(rawValue: defaults.string(forKey: "popupMode") ?? "") ?? .mirror
@@ -97,6 +98,7 @@ final class AppSettings {
         _alwaysOnTop = defaults.object(forKey: "alwaysOnTop") as? Bool ?? false
         _hideControls = defaults.object(forKey: "hideControls") as? Bool ?? false
         _keepInDock = defaults.object(forKey: "keepInDock") as? Bool ?? false
+        _launchAtLogin = defaults.object(forKey: "launchAtLogin") as? Bool ?? true
     }
 
     var popupMode: PopupMode {
@@ -147,9 +149,67 @@ final class AppSettings {
         }
     }
 
+    var launchAtLogin: Bool {
+        get { lock.withLock { _launchAtLogin } }
+        set {
+            lock.withLock { _launchAtLogin = newValue; defaults.set(newValue, forKey: "launchAtLogin") }
+            LaunchAtLogin.sync(enabled: newValue)
+            notify()
+        }
+    }
+
     private func notify() {
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
         }
+    }
+}
+
+enum LaunchAtLogin {
+    private static let label = "com.rayan.cambar"
+
+    private static var plistURL: URL {
+        let agents = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        return agents.appendingPathComponent("\(label).plist")
+    }
+
+    static func sync(enabled: Bool) {
+        let fm = FileManager.default
+        let url = plistURL
+        if enabled {
+            let appPath = Bundle.main.bundlePath
+            guard appPath.hasSuffix(".app") else { return }
+            let plist: [String: Any] = [
+                "Label": label,
+                "ProgramArguments": ["/usr/bin/open", "-g", appPath],
+                "RunAtLoad": true
+            ]
+            if let existing = NSDictionary(contentsOf: url) as? [String: Any],
+               let args = existing["ProgramArguments"] as? [String],
+               args == ["/usr/bin/open", "-g", appPath],
+               (existing["RunAtLoad"] as? Bool) == true {
+                return
+            }
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
+                try? data.write(to: url, options: .atomic)
+            }
+        } else if fm.fileExists(atPath: url.path) {
+            try? fm.removeItem(at: url)
+            DispatchQueue.global(qos: .utility).async {
+                runLaunchctl(["bootout", "gui/\(getuid())/\(label)"])
+            }
+        }
+    }
+
+    private static func runLaunchctl(_ args: [String]) {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        task.arguments = args
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+        try? task.run()
+        task.waitUntilExit()
     }
 }

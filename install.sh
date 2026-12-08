@@ -4,9 +4,7 @@ set -euo pipefail
 REPO_TARBALL="https://github.com/rayanrayanhussain9-coder/CamBar/archive/refs/heads/main.tar.gz"
 
 if [ "${1:-}" = "--uninstall" ]; then
-    pkill -x CamBar 2>/dev/null || true
-    rm -rf "/Applications/CamBar.app" "$HOME/Applications/CamBar.app"
-    echo "CamBar uninstalled. Saved Polaroid cards remain in ~/Pictures/CamBar."
+    curl -fsSL "https://raw.githubusercontent.com/rayanrayanhussain9-coder/CamBar/main/uninstall.sh" | bash
     exit 0
 fi
 

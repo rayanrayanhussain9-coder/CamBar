@@ -32,11 +32,14 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
 
     private let busyLock = NSLock()
     private let fxLock = NSLock()
+    private static let urlLock = NSLock()
+    private static var reservedPaths: Set<String> = []
     private var isProcessingFrame = false
     private var latestPixelBuffer: CVPixelBuffer?
 
     var onFrameReady: ((MTLTexture) -> Void)?
     var onFPSUpdate: ((Double) -> Void)?
+    var onPermissionDenied: (() -> Void)?
 
     private var frameCounter = 0
     private var lastFPSCheck = CFAbsoluteTimeGetCurrent()
@@ -88,10 +91,14 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             startSession()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                if granted { self?.startSession() }
+                if granted {
+                    self?.startSession()
+                } else {
+                    DispatchQueue.main.async { self?.onPermissionDenied?() }
+                }
             }
         default:
-            print("Camera access denied. Enable it in System Settings > Privacy & Security > Camera.")
+            DispatchQueue.main.async { self.onPermissionDenied?() }
         }
     }
 
@@ -182,26 +189,28 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
                 self.busyLock.withLock { self.isProcessingFrame = false }
             }
 
-            let face = color.needsFaceTracking ? self.faceTracker.currentFace() : nil
-            let baseCI = CIImage(cvPixelBuffer: pixelBuffer).oriented(.upMirrored)
+            autoreleasepool {
+                let face = color.needsFaceTracking ? self.faceTracker.currentFace() : nil
+                let baseCI = CIImage(cvPixelBuffer: pixelBuffer).oriented(.upMirrored)
 
-            let slot = self.poolSlot
-            self.poolSlot = (self.poolSlot + 1) % 3
+                let slot = self.poolSlot
+                self.poolSlot = (self.poolSlot + 1) % 3
 
-            let outputTex: MTLTexture?
-            switch quality {
-            case .uhd4k:
-                outputTex = self.renderMetalFX(baseCI: baseCI, color: color, quality: .uhd4k, face: face, slot: slot)
-            case .normal:
-                outputTex = self.render1080p(baseCI: baseCI, color: color, quality: .normal, face: face, slot: slot)
-            case .raw:
-                outputTex = self.render1080p(baseCI: baseCI, color: color, quality: .raw, face: face, slot: slot)
-            }
+                let outputTex: MTLTexture?
+                switch quality {
+                case .uhd4k:
+                    outputTex = self.renderMetalFX(baseCI: baseCI, color: color, quality: .uhd4k, face: face, slot: slot)
+                case .normal:
+                    outputTex = self.render1080p(baseCI: baseCI, color: color, quality: .normal, face: face, slot: slot)
+                case .raw:
+                    outputTex = self.render1080p(baseCI: baseCI, color: color, quality: .raw, face: face, slot: slot)
+                }
 
-            if let outputTex {
-                self.trackFPS()
-                DispatchQueue.main.async {
-                    self.onFrameReady?(outputTex)
+                if let outputTex {
+                    self.trackFPS()
+                    DispatchQueue.main.async {
+                        self.onFrameReady?(outputTex)
+                    }
                 }
             }
         }
@@ -292,28 +301,30 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
 
         photoQueue.async { [weak self] in
             guard let self else { return }
-            let ci = CIImage(cvPixelBuffer: pixelBuffer).oriented(.upMirrored)
+            autoreleasepool {
+                let ci = CIImage(cvPixelBuffer: pixelBuffer).oriented(.upMirrored)
 
-            let finalCI: CIImage
-            if quality == .uhd4k,
-               let fxTex = self.renderMetalFX(baseCI: ci, color: color, quality: .uhd4k, face: face, slot: 0, customOutTex: self.photoFXOutputTex),
-               let fxCI = CIImage(mtlTexture: fxTex, options: [.colorSpace: self.srgbSpace])?.oriented(.downMirrored) {
-                finalCI = fxCI
-                    .applyingFilter("CISharpenLuminance", parameters: ["inputSharpness": 0.30, "inputRadius": 1.4])
-                    .cropped(to: fxCI.extent)
-            } else {
-                finalCI = self.filterEngine.apply(to: ci, colorFilter: color, qualityMode: quality, face: face)
-            }
+                let finalCI: CIImage
+                if quality == .uhd4k,
+                   let fxTex = self.renderMetalFX(baseCI: ci, color: color, quality: .uhd4k, face: face, slot: 0, customOutTex: self.photoFXOutputTex),
+                   let fxCI = CIImage(mtlTexture: fxTex, options: [.colorSpace: self.srgbSpace])?.oriented(.downMirrored) {
+                    finalCI = fxCI
+                        .applyingFilter("CISharpenLuminance", parameters: ["inputSharpness": 0.30, "inputRadius": 1.4])
+                        .cropped(to: fxCI.extent)
+                } else {
+                    finalCI = self.filterEngine.apply(to: ci, colorFilter: color, qualityMode: quality, face: face)
+                }
 
-            guard let cg = self.ciContext.createCGImage(finalCI, from: finalCI.extent, format: .BGRA8, colorSpace: self.srgbSpace) else {
-                DispatchQueue.main.async { completion(nil, nil) }
-                return
-            }
+                guard let cg = self.ciContext.createCGImage(finalCI, from: finalCI.extent, format: .BGRA8, colorSpace: self.srgbSpace) else {
+                    DispatchQueue.main.async { completion(nil, nil) }
+                    return
+                }
 
-            let url = Self.nextPhotoURL()
-            let nsImage = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-            DispatchQueue.main.async {
-                completion(url, nsImage)
+                let url = Self.nextPhotoURL()
+                let nsImage = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                DispatchQueue.main.async {
+                    completion(url, nsImage)
+                }
             }
         }
     }
@@ -325,16 +336,20 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     }
 
     private static func nextPhotoURL() -> URL {
+        urlLock.lock()
+        defer { urlLock.unlock() }
+
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         let stamp = fmt.string(from: Date())
         let dir = photosDirectory
         var candidate = dir.appendingPathComponent("CamBar_\(stamp).png")
         var idx = 1
-        while FileManager.default.fileExists(atPath: candidate.path) {
+        while FileManager.default.fileExists(atPath: candidate.path) || reservedPaths.contains(candidate.path) {
             candidate = dir.appendingPathComponent("CamBar_\(stamp)_\(idx).png")
             idx += 1
         }
+        reservedPaths.insert(candidate.path)
         return candidate
     }
 }
