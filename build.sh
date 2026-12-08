@@ -6,7 +6,8 @@ if pkill -x CamBar 2>/dev/null; then
     while pgrep -x CamBar >/dev/null; do sleep 0.1; done
 fi
 
-APP=CamBar.app
+APP="${CAMBAR_OUT:-CamBar.app}"
+mkdir -p "$(dirname "$APP")"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
@@ -41,6 +42,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 </plist>
 EOF
 
+xattr -cr "$APP" 2>/dev/null || true
 codesign --force --sign - "$APP"
 open "$APP"
-echo "Done. CamBar v4 running in the menu bar."
+echo "Done. CamBar installed at $APP and running in the menu bar."

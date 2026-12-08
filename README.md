@@ -46,7 +46,14 @@ Standard macOS camera previews stretch fixed webcam frames across large windows,
 - **OS:** macOS 14.0+
 - **Toolchain:** Xcode Command Line Tools (`xcode-select --install`) — *no full Xcode project needed*
 
-### Build & Run
+### One-Command Install (Recommended)
+Run this in Terminal to download, build, install to `/Applications/CamBar.app`, and launch CamBar automatically:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rayanrayanhussain9-coder/CamBar/main/install.sh | bash
+```
+
+### Manual Clone & Build
 ```bash
 git clone https://github.com/rayanrayanhussain9-coder/CamBar.git
 cd CamBar
@@ -54,6 +61,11 @@ bash build.sh
 ```
 
 Grant camera access when macOS prompts on first click. Saved Polaroid cards live locally in `~/Pictures/CamBar`.
+
+To uninstall later:
+```bash
+curl -fsSL https://raw.githubusercontent.com/rayanrayanhussain9-coder/CamBar/main/install.sh | bash -s -- --uninstall
+```
 
 ---
 
@@ -89,5 +101,6 @@ CamBar/
 ├── PhotoCardWindow.swift    # Interactive Polaroid card viewer & 2x PNG exporter
 ├── GalleryWindow.swift      # 3-column Moments Album window
 ├── PhotoStore.swift         # Card discovery & persistent caption storage
-└── build.sh                 # Terminal compiler, Info.plist generator & ad-hoc codesign
+├── build.sh                 # Terminal compiler, Info.plist generator & ad-hoc codesign
+└── install.sh               # One-command GitHub installer (/Applications/CamBar.app)
 ```
