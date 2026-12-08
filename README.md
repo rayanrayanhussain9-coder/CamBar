@@ -62,10 +62,12 @@ bash build.sh
 
 Grant camera access when macOS prompts on first click. Saved Polaroid cards live locally in `~/Pictures/CamBar`.
 
-To uninstall later:
+### Uninstall
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rayanrayanhussain9-coder/CamBar/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/rayanrayanhussain9-coder/CamBar/main/uninstall.sh | bash
 ```
+
+Saved Polaroid cards remain safely in `~/Pictures/CamBar` unless you delete them manually.
 
 ---
 
@@ -102,5 +104,6 @@ CamBar/
 ├── GalleryWindow.swift      # 3-column Moments Album window
 ├── PhotoStore.swift         # Card discovery & persistent caption storage
 ├── build.sh                 # Terminal compiler, Info.plist generator & ad-hoc codesign
-└── install.sh               # One-command GitHub installer (/Applications/CamBar.app)
+├── install.sh               # One-command GitHub installer (/Applications/CamBar.app)
+└── uninstall.sh             # One-command clean uninstaller
 ```
